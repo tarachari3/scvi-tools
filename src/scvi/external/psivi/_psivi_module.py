@@ -454,7 +454,7 @@ class PSIVAE(BaseModuleClass, PSIModuleMixin):
     def marginal_ll(self, tensors, n_mc_samples: int = 100, return_mean: bool = False):
         if self.use_fixed_z:
             raise NotImplementedError(
-                "marginal_ll is not meaningful with user_z=True: q(z|x) is ~delta."
+                "marginal_ll is not meaningful with user_z=True: q(z|x) is a near-delta."
             )
 
         inference_outputs, generative_outputs = self.forward(
@@ -479,15 +479,14 @@ class PSIVAE(BaseModuleClass, PSIModuleMixin):
             cov = tensors[f"{context}_{PSIVI_REGISTRY_KEYS.COV_KEY}"]
 
             px_gamma = self.compute_px_gamma(context, tensors, generative_outputs)
-            if self.likelihood == "betabinomial":
-                if self.dispersion == "capture":
-                    px_gamma = 1 / (px_gamma + 1)
+            if self.dispersion == "capture":
+                px_gamma = 1 / (px_gamma + 1)
 
-                dist = BetaBinomial(mu=px_mu, gamma=px_gamma, total_count=cov)
+            dist = BetaBinomial(mu=px_mu, gamma=px_gamma, total_count=cov)
             log_px_z = log_px_z + dist.log_prob(mc).sum(-1)   # (S, N)
 
         log_w = log_px_z + log_pz - log_qz
         ll = torch.logsumexp(log_w, dim=0) - torch.log(
             torch.tensor(float(log_w.shape[0]), device=log_w.device)
         )
-        return ll.mean() if return_mean else ll   # per-cell (N,) by default
+        return ll.mean().item() if return_mean else ll
