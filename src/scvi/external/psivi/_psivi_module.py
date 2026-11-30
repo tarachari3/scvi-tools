@@ -449,3 +449,45 @@ class PSIVAE(BaseModuleClass, PSIModuleMixin):
                 exprs[context] = dist.sample().cpu()
 
         return exprs
+    
+    @torch.no_grad()
+    def marginal_ll(self, tensors, n_mc_samples: int = 100, return_mean: bool = False):
+        if self.use_fixed_z:
+            raise NotImplementedError(
+                "marginal_ll is not meaningful with user_z=True: q(z|x) is ~delta."
+            )
+
+        inference_outputs, generative_outputs = self.forward(
+            tensors,
+            inference_kwargs={"n_samples": n_mc_samples},
+            compute_loss=False,
+        )
+        z = inference_outputs["z"]
+        qz = inference_outputs["qz"]
+        pz = generative_outputs["pz"]
+
+        if z.dim() == 2:  # n_mc_samples == 1
+            z = z.unsqueeze(0)
+
+        log_pz = pz.log_prob(z).sum(-1)   # (S, N)
+        log_qz = qz.log_prob(z).sum(-1)   # (S, N)
+
+        log_px_z = 0.0
+        for context in self.contexts:
+            px_mu = generative_outputs["px_mu"][context]
+            mc = tensors[f"{context}_{PSIVI_REGISTRY_KEYS.MC_KEY}"]
+            cov = tensors[f"{context}_{PSIVI_REGISTRY_KEYS.COV_KEY}"]
+
+            px_gamma = self.compute_px_gamma(context, tensors, generative_outputs)
+            if self.likelihood == "betabinomial":
+                if self.dispersion == "capture":
+                    px_gamma = 1 / (px_gamma + 1)
+
+                dist = BetaBinomial(mu=px_mu, gamma=px_gamma, total_count=cov)
+            log_px_z = log_px_z + dist.log_prob(mc).sum(-1)   # (S, N)
+
+        log_w = log_px_z + log_pz - log_qz
+        ll = torch.logsumexp(log_w, dim=0) - torch.log(
+            torch.tensor(float(log_w.shape[0]), device=log_w.device)
+        )
+        return ll.mean() if return_mean else ll   # per-cell (N,) by default
