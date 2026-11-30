@@ -456,6 +456,11 @@ class PSIVAE(BaseModuleClass, PSIModuleMixin):
             raise NotImplementedError(
                 "marginal_ll is not meaningful with user_z=True: q(z|x) is a near-delta."
             )
+        
+        tensors = {
+            k: (v.to(self.device) if torch.is_tensor(v) else v)
+            for k, v in tensors.items()
+        }
 
         inference_outputs, generative_outputs = self.forward(
             tensors,
