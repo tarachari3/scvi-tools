@@ -484,8 +484,6 @@ class PSIVAE(BaseModuleClass, PSIModuleMixin):
             cov = tensors[f"{context}_{PSIVI_REGISTRY_KEYS.COV_KEY}"]
 
             px_gamma = self.compute_px_gamma(context, tensors, generative_outputs)
-            if self.dispersion == "capture":
-                px_gamma = 1 / (px_gamma + 1)
 
             dist = BetaBinomial(mu=px_mu, gamma=px_gamma, total_count=cov)
             log_px_z = log_px_z + dist.log_prob(mc).sum(-1)   # (S, N)

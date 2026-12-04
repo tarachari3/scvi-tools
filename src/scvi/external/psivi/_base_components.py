@@ -563,7 +563,8 @@ class PSIModuleMixin:
             nu_max, m, b = self._nu_params_for_cells(tensors)
             cov = tensors[f"{context}_{PSIVI_REGISTRY_KEYS.COV_KEY}"].to(m.device)
             a = m * torch.log2(cov + 1) + b
-            return torch.exp(nu_max) * torch.sigmoid(a)
+            nu = torch.exp(nu_max) * torch.sigmoid(a)
+            return 1 / (nu + 1)
 
         raise ValueError(f"Unknown dispersion: {self.dispersion}")
 
@@ -581,8 +582,6 @@ class PSIModuleMixin:
             px_gamma = self.compute_px_gamma(context, tensors, generative_outputs)
 
             if self.likelihood == "betabinomial":
-                if self.dispersion == "capture":
-                    px_gamma = 1 / (px_gamma + 1)
                 dist = BetaBinomial(mu=px_mu, gamma=px_gamma, total_count=cov)
 
             reconst_loss += -dist.log_prob(mc).sum(dim=-1)
